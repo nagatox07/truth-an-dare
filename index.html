@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Truth or Dare — Turn Wheel</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #1a1a2e, #16213e);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem;
+    }
+    h1 { margin-bottom: 0.5rem; }
+    .subtitle { color: #aaa; margin-bottom: 2rem; }
+
+    .layout {
+      display: flex;
+      gap: 2rem;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .panel {
+      background: rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 1.5rem;
+      min-width: 280px;
+    }
+
+    .panel h2 { font-size: 1rem; margin-bottom: 1rem; color: #ccc; }
+
+    .add-row { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+    input {
+      flex: 1;
+      padding: 0.6rem 0.8rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+    button {
+      padding: 0.6rem 1rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-add { background: #4ecca3; color: #1a1a2e; }
+    .btn-spin { background: #e94560; color: #fff; font-size: 1.1rem; padding: 0.8rem 2rem; margin-top: 1rem; }
+    .btn-spin:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-clear { background: #555; color: #fff; margin-top: 0.5rem; width: 100%; }
+
+    ul { list-style: none; max-height: 200px; overflow-y: auto; }
+    li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    li button { background: transparent; color: #e94560; font-size: 1.2rem; padding: 0 0.4rem; }
+
+    .wheel-wrap {
+      position: relative;
+      width: 320px;
+      height: 320px;
+    }
+    canvas { border-radius: 50%; box-shadow: 0 0 30px rgba(233,69,96,0.4); }
+    .pointer {
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0; height: 0;
+      border-left: 14px solid transparent;
+      border-right: 14px solid transparent;
+      border-top: 28px solid #e94560;
+      z-index: 2;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+    }
+
+    .result {
+      margin-top: 1.5rem;
+      text-align: center;
+      min-height: 80px;
+    }
+    .result-label { color: #aaa; font-size: 0.9rem; }
+    .result-name {
+      font-size: 2.5rem;
+      font-weight: 800;
+      color: #4ecca3;
+      margin-top: 0.3rem;
+      animation: pop 0.4s ease;
+    }
+    @keyframes pop {
+      0% { transform: scale(0.5); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <h1>🎯 Truth or Dare</h1>
+  <p class="subtitle">Add players, spin the wheel — whose turn is it?</p>
+
+  <div class="layout">
+    <div class="panel">
+      <h2>Players</h2>
+      <div class="add-row">
+        <input id="nameInput" placeholder="Enter name..." maxlength="20" />
+        <button class="btn-add" onclick="addPlayer()">Add</button>
+      </div>
+      <ul id="playerList"></ul>
+      <button class="btn-clear" onclick="clearPlayers()">Clear all</button>
+    </div>
+
+    <div>
+      <div class="wheel-wrap">
+        <div class="pointer"></div>
+        <canvas id="wheel" width="320" height="320"></canvas>
+      </div>
+      <div style="text-align:center">
+        <button class="btn-spin" id="spinBtn" onclick="spin()" disabled>SPIN!</button>
+      </div>
+      <div class="result">
+        <div class="result-label" id="resultLabel"></div>
+        <div class="result-name" id="resultName"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let players = [];
+    let rotation = 0;
+    let spinning = false;
+
+    const colors = ['#e94560','#4ecca3','#ffc93c','#6c5ce7','#00cec9','#fd79a8','#a29bfe','#55efc4'];
+
+    const canvas = document.getElementById('wheel');
+    const ctx = canvas.getContext('2d');
+    const spinBtn = document.getElementById('spinBtn');
+
+    document.getElementById('nameInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') addPlayer();
+    });
+
+    function addPlayer() {
+      const input = document.getElementById('nameInput');
+      const name = input.value.trim();
+      if (!name || players.includes(name)) return;
+      players.push(name);
+      input.value = '';
+      renderList();
+      drawWheel();
+      spinBtn.disabled = players.length < 2;
+    }
+
+    function removePlayer(i) {
+      players.splice(i, 1);
+      renderList();
+      drawWheel();
+      spinBtn.disabled = players.length < 2;
+    }
+
+    function clearPlayers() {
+      players = [];
+      renderList();
+      drawWheel();
+      spinBtn.disabled = true;
+      document.getElementById('resultLabel').textContent = '';
+      document.getElementById('resultName').textContent = '';
+    }
+
+    function renderList() {
+      const ul = document.getElementById('playerList');
+      ul.innerHTML = players.map((p, i) =>
+        `<li><span>${p}</span><button onclick="removePlayer(${i})">×</button></li>`
+      ).join('');
+    }
+
+    function drawWheel() {
+      const cx = 160, cy = 160, r = 150;
+      ctx.clearRect(0, 0, 320, 320);
+
+      if (players.length === 0) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#333';
+        ctx.fill();
+        ctx.fillStyle = '#666';
+        ctx.font = '16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Add 2+ players', cx, cy);
+        return;
+      }
+
+      const slice = (Math.PI * 2) / players.length;
+      players.forEach((name, i) => {
+        const start = i * slice - Math.PI / 2;
+        const end = start + slice;
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, start, end);
+        ctx.closePath();
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.fill();
+        ctx.strokeStyle = '#1a1a2e';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(start + slice / 2);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'right';
+        const label = name.length > 10 ? name.slice(0, 9) + '…' : name;
+        ctx.fillText(label, r - 12, 5);
+        ctx.restore();
+      });
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+      ctx.fillStyle = '#1a1a2e';
+      ctx.fill();
+    }
+
+    function spin() {
+      if (spinning || players.length < 2) return;
+      spinning = true;
+      spinBtn.disabled = true;
+      document.getElementById('resultLabel').textContent = '';
+      document.getElementById('resultName').textContent = '';
+
+      const winnerIndex = Math.floor(Math.random() * players.length);
+      const sliceDeg = 360 / players.length;
+      // Pointer is at top; align winner slice center under pointer
+      const targetAngle = 360 - (winnerIndex * sliceDeg + sliceDeg / 2);
+      const extraSpins = 5 * 360;
+      const finalRotation = rotation + extraSpins + (targetAngle - (rotation % 360) + 360) % 360;
+
+      const startRot = rotation;
+      const duration = 4000;
+      const startTime = performance.now();
+
+      function animate(now) {
+        const t = Math.min((now - startTime) / duration, 1);
+        const ease = 1 - Math.pow(1 - t, 3);
+        rotation = startRot + (finalRotation - startRot) * ease;
+        canvas.style.transform = `rotate(${rotation}deg)`;
+
+        if (t < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          rotation = finalRotation;
+          spinning = false;
+          spinBtn.disabled = false;
+          document.getElementById('resultLabel').textContent = "It's your turn!";
+          document.getElementById('resultName').textContent = players[winnerIndex];
+        }
+      }
+      requestAnimationFrame(animate);
+    }
+
+    drawWheel();
+  </script>
+</body>
+</html>
